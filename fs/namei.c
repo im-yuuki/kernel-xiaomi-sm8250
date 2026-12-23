@@ -1648,31 +1648,39 @@ static struct dentry *lookup_dcache(const struct qstr *name,
 static struct dentry *__lookup_hash(const struct qstr *name,
 		struct dentry *base, unsigned int flags)
 {
-	struct dentry *dentry = lookup_dcache(name, base, flags);
+	struct dentry *dentry;
 	struct dentry *old;
 	struct inode *dir = base->d_inode;
-
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	bool found_sus_path = false;
+	bool is_fuse;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	if (dentry) {
-		return dentry;
-	}
-#else // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
+again:
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
+	dentry = lookup_dcache(name, base, flags);
 	if (dentry)
-		return dentry;	
-#endif
+		return dentry;
+
+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+	/*
+	 * lookup_dcache() also returns NULL for a hidden dentry which is still
+	 * hashed, and ->lookup() on its name would hash a second one.
+	 */
+	if (!found_sus_path) {
+		dentry = d_lookup(base, name);
+		if (dentry && dentry->d_inode && susfs_is_inode_sus_path(dentry->d_inode))
+			goto sus_path;
+		dput(dentry);
+	}
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	/* Don't create child dentry for a dead directory. */
 	if (unlikely(IS_DEADDIR(dir)))
 		return ERR_PTR(-ENOENT);
 
 	dentry = d_alloc(base, name);
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-retry:
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	if (unlikely(!dentry))
 		return ERR_PTR(-ENOMEM);
 
@@ -1683,7 +1691,8 @@ retry:
 	}
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	if (unlikely(dentry) && !IS_ERR(dentry) && dentry->d_inode && !found_sus_path && susfs_is_inode_sus_path(dentry->d_inode)) {
-		bool is_fuse = dentry->d_inode->i_sb->s_magic == FUSE_SUPER_MAGIC;
+sus_path:
+		is_fuse = dentry->d_inode->i_sb->s_magic == FUSE_SUPER_MAGIC;
 
 		if (d_in_lookup(dentry))
 			d_lookup_done(dentry);
@@ -1696,9 +1705,10 @@ retry:
 		if (is_fuse &&
 			(flags & (LOOKUP_CREATE | LOOKUP_EXCL)))
 			return ERR_PTR(-EACCES);
-		dentry = d_alloc(base, &susfs_fake_qstr_name);
+		/* goes through lookup_dcache() so a cached stand-in is reused */
+		name = &susfs_fake_qstr_name;
 		found_sus_path = true;
-		goto retry;
+		goto again;
 	}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	return dentry;
