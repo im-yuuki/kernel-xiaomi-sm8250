@@ -1734,10 +1734,15 @@ static int lookup_fast(struct nameidata *nd,
 	if (nd->flags & LOOKUP_RCU) {
 		unsigned seq;
 		bool negative;
+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+		struct inode *sus_inode;
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 		dentry = __d_lookup_rcu(parent, &nd->last, &seq);
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-		if (is_nd_state_lookup_last_and_open_last && dentry && !IS_ERR(dentry) && dentry->d_inode &&
-			susfs_is_inode_sus_path(dentry->d_inode))
+		/* no reference held: a concurrent unlink can clear d_inode */
+		sus_inode = dentry ? d_inode_rcu(dentry) : NULL;
+		if (is_nd_state_lookup_last_and_open_last && sus_inode &&
+			susfs_is_inode_sus_path(sus_inode))
 		{
 			if (d_in_lookup(dentry))
 				d_lookup_done(dentry);
@@ -2304,8 +2309,10 @@ static int link_path_walk(const char *name, struct nameidata *nd)
 
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 		{
-			struct dentry *dentry = nd->path.dentry;
-			if (dentry->d_inode && susfs_is_inode_sus_path(dentry->d_inode)) {
+			/* read once: in RCU mode no reference is held */
+			struct inode *sus_inode = d_inode_rcu(nd->path.dentry);
+
+			if (sus_inode && susfs_is_inode_sus_path(sus_inode)) {
 				// - No need to dput() here
 				// - return -ENOENT here since it is walking the sub path of sus path
 				return -ENOENT;
