@@ -193,4 +193,7 @@ obj-$(CONFIG_UNISYS_VISORBUS)	+= visorbus/
 obj-$(CONFIG_SIOX)		+= siox/
 obj-$(CONFIG_GNSS)		+= gnss/
 obj-$(CONFIG_SENSORS_SSC)	+= sensors/
+# KernelSU-Next derives the version it reports to the manager from its commit
+# count. Keep the value of the upstream base, local fixes must not change it.
+export KSU_VERSION_OVERRIDE ?= 33225
 obj-$(CONFIG_KSU)		+= kernelsu/
