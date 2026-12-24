@@ -2117,6 +2117,21 @@ static struct file_system_type sel_fs_type = {
 struct vfsmount *selinuxfs_mount;
 struct path selinux_null;
 
+/*
+ * Policy loads and boolean commits run under this mutex. Other code that
+ * updates the policy has to take it too.
+ */
+struct mutex *selinuxfs_policy_mutex(void)
+{
+	struct selinux_fs_info *fsi;
+
+	if (!selinuxfs_mount)
+		return NULL;
+
+	fsi = selinuxfs_mount->mnt_sb->s_fs_info;
+	return &fsi->mutex;
+}
+
 static int __init init_sel_fs(void)
 {
 	struct qstr null_name = QSTR_INIT(NULL_FILE_NAME,
